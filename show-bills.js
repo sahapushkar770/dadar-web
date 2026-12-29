@@ -13,6 +13,9 @@ let selectedAddProduct = null;
 let editPaymentStatus = "Unpaid";
 let editPaidAmount = 0;
 let editRemainingAmount = 0;
+let editReceived = 0;
+let paidChosenNow = false;
+let previousPaymentType = "unpaid";
 
 // ==========================================
 // TRASH (RECENTLY DELETED BILLS)
@@ -41,6 +44,12 @@ function fmtMoney(n) {
     return roundMoney(n).toFixed(2);
 }
 
+// Makes stored text safe to place inside innerHTML
+function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 window.onload = function () {
 
 
@@ -50,6 +59,11 @@ window.onload = function () {
     purgeExpiredDeletedBills();
 
     if(window.billMode === "party"){
+
+    if (!selectedParty) {
+        window.location.href = "party-data.html";
+        return;
+    }
 
     bills = allBills.filter(bill =>
 
@@ -111,6 +125,10 @@ function loadPartySummary(){
 
     document.getElementById("partyPhone").innerText =
         party.phone;
+
+    const areaLine = document.getElementById("partyArea");
+    if (areaLine) areaLine.innerHTML =
+        `<i class="fa-solid fa-location-dot"></i> ${esc(party.area || "No Area")}`;
 
     document.getElementById("totalBills").innerText =
         bills.length;
@@ -260,16 +278,16 @@ function displayBills() {
         <div class="bill-card" onclick="openDetailsPopup(${i})">
 
             <div class="avatar">
-                ${avatarChar}
+                ${esc(avatarChar)}
             </div>
 
             <div class="bill-info">
 
-                <h3>${displayPartyName}</h3>
+                <h3>${esc(displayPartyName)}</h3>
 
-                <p>Bill ID : ${displayBillId}</p>
+                <p>Bill ID : ${esc(displayBillId)}</p>
 
-                <span>Date : ${displayDate}</span>
+                <span>Date : ${esc(displayDate)}</span>
 
                 ${paymentHTML}
 
@@ -378,7 +396,12 @@ roundMoney(payment.paidAmount);
 document.getElementById("editRemaining").innerText =
 fmtMoney(payment.remainingAmount);
 
-editPaymentChanged();
+// What had really been received when the bill was opened
+editReceived = payment.status === "Paid"
+    ? roundMoney(bill.grandTotal ?? bill.total)
+    : Math.max(0, roundMoney(payment.paidAmount));
+paidChosenNow = false;
+previousPaymentType = selectedPaymentType();
 }
 
 // Renders product rows inside the overlay complete with individual interactive step buttons
@@ -402,7 +425,7 @@ function renderModalItems() {
         container.innerHTML += `
         <div class="modal-item-row">
             <div>
-                <strong>${item.product}</strong>${flavorLabel}<br>
+                <strong>${esc(item.product)}</strong>${esc(flavorLabel)}<br>
                 <span style="color:#666; font-size:12px;">₹${fmtMoney(itemPrice)} each</span>
             </div>
             <div class="modal-qty-box">
@@ -421,7 +444,34 @@ function renderModalItems() {
 
     document.getElementById("modalTotalItems").innerText = displayTotalItems;
     document.getElementById("modalGrandTotal").innerText = "₹" + fmtMoney(displayGrandTotal);
-    
+
+}
+
+function selectedPaymentType() {
+    return document.querySelector("input[name='editPayment']:checked")?.value || "unpaid";
+}
+
+function setPaymentType(type) {
+    document.querySelector(`input[name='editPayment'][value='${type}']`).checked = true;
+}
+
+function modalTotal() {
+    return Number(document.getElementById("modalGrandTotal").innerText.replace("₹", "")) || 0;
+}
+
+// Called after items change. A "Paid" bill whose total grows is NOT treated as
+// paid for the extra amount unless the user selects "Paid" again.
+function syncEditPayment() {
+    if (!paidChosenNow) {
+        const total = modalTotal();
+        const paidBox = document.getElementById("editPaidAmount");
+        if (selectedPaymentType() === "paid" && total > editReceived) {
+            setPaymentType(editReceived > 0 ? "partial" : "unpaid");
+            paidBox.value = editReceived;
+            previousPaymentType = selectedPaymentType();
+        }
+    }
+    editCalculateRemaining();
 }
 
 // Handles live calculations when mutating values directly inside the invoice modal view screen
@@ -435,6 +485,7 @@ function changeModalQty(index, change) {
         item.total = roundMoney(item.qty * item.price);
     }
     renderModalItems();
+    syncEditPayment();
 }
 
 // Commit active mutations straight back into local storage matrices
@@ -455,12 +506,6 @@ function saveEditedBill() {
 
     });
 
-    // Update bill items
-    bills[selectedIndex].items = localModalItems;
-    bills[selectedIndex].totalItems = calculatedItemsCount;
-    bills[selectedIndex].grandTotal = calculatedGrandTotal;
-    bills[selectedIndex].total = calculatedGrandTotal;
-
     // -------------------------
     // Update Payment
     // -------------------------
@@ -470,33 +515,39 @@ function saveEditedBill() {
     ).value;
 
     let paid = 0;
-    let remaining = calculatedGrandTotal;
-    let status = "Unpaid";
 
     if (type === "paid") {
-
-        status = "Paid";
         paid = calculatedGrandTotal;
-        remaining = 0;
-
+    } else if (type === "partial") {
+        paid = Math.max(0, roundMoney(document.getElementById("editPaidAmount").value));
     }
 
-    else if (type === "partial") {
+    // Money already received that is more than the new total
+    const received = type === "unpaid" ? 0 : Math.max(editReceived, paid);
 
-        paid = roundMoney(Number(
-            document.getElementById("editPaidAmount").value
-        ) || 0);
-
-        if (paid > calculatedGrandTotal) {
-            paid = calculatedGrandTotal;
-        }
-
-        remaining = roundMoney(calculatedGrandTotal - paid);
-
-        status = remaining === 0
-            ? "Paid"
-            : "Partial";
+    if (type !== "unpaid" && received > calculatedGrandTotal) {
+        const ok = confirm(
+            "₹" + fmtMoney(received) + " was received but the bill is now ₹" +
+            fmtMoney(calculatedGrandTotal) + ".\nReturn ₹" +
+            fmtMoney(received - calculatedGrandTotal) + " to the party. Save the bill?"
+        );
+        if (!ok) return;
+        paid = calculatedGrandTotal;
     }
+
+    paid = Math.min(paid, calculatedGrandTotal);
+
+    const remaining = roundMoney(calculatedGrandTotal - paid);
+
+    let status = "Unpaid";
+    if (remaining === 0) status = "Paid";
+    else if (paid > 0) status = "Partial";
+
+    // Update bill items
+    bills[selectedIndex].items = localModalItems;
+    bills[selectedIndex].totalItems = calculatedItemsCount;
+    bills[selectedIndex].grandTotal = calculatedGrandTotal;
+    bills[selectedIndex].total = calculatedGrandTotal;
 
     bills[selectedIndex].payment = {
 
@@ -678,11 +729,11 @@ function renderTrashList() {
 
             <div class="trash-info">
 
-                <h3>${displayPartyName}</h3>
+                <h3>${esc(displayPartyName)}</h3>
 
-                <p>Bill ID : ${displayBillId}</p>
+                <p>Bill ID : ${esc(displayBillId)}</p>
 
-                <span>Date : ${displayDate}</span>
+                <span>Date : ${esc(displayDate)}</span>
 
                 <p style="color:${urgencyColor}; font-weight:bold; margin-top:5px;">
                     ${daysLeft > 0
@@ -821,7 +872,7 @@ function displayAddProducts() {
 
             <div>
 
-                <strong>${product.name}</strong><br>
+                <strong>${esc(product.name)}</strong><br>
 
                 ₹${fmtMoney(product.price)}
 
@@ -900,14 +951,14 @@ function showFlavourPopup(product){
 
     list.innerHTML = "";
 
-    product.flavours.forEach(flavour=>{
+    product.flavours.forEach((flavour,fIndex)=>{
 
         list.innerHTML += `
         <div class="flavour-card">
 
-            <span>${flavour}</span>
+            <span>${esc(flavour)}</span>
 
-            <button onclick="selectFlavour('${flavour}')">
+            <button onclick="selectFlavour(${fIndex})">
 
                 Add
 
@@ -928,7 +979,9 @@ function closeFlavourPopup(){
 
 }
 
-function selectFlavour(flavour){
+function selectFlavour(flavourIndex){
+
+    const flavour = selectedAddProduct.flavours[flavourIndex];
 
     addProductWithFlavour(selectedAddProduct, flavour);
 
@@ -963,6 +1016,7 @@ function addProductWithFlavour(product, flavour){
     }
 
     renderModalItems();
+    syncEditPayment();
 
     closeAddItemPopup();
 
@@ -970,38 +1024,34 @@ function addProductWithFlavour(product, flavour){
 
 function editCalculateRemaining(){
 
-    let total = Number(
-        document.getElementById("modalGrandTotal")
-        .innerText.replace("₹","")
-    );
+    const total = modalTotal();
+    const type = selectedPaymentType();
+    const input = document.getElementById("editPaidAmount");
 
-    let paid = Number(
-        document.getElementById("editPaidAmount").value) || 0;
+    let paid = 0;
 
-    if(paid > total){
-
+    if (type === "paid") {
         paid = total;
-
-        document.getElementById("editPaidAmount").value = total;
-
+    } else if (type === "partial") {
+        paid = Math.max(0, Number(input.value) || 0);
     }
 
-    let remaining = roundMoney(total - paid);
-
-    document.getElementById("editRemaining").innerText = fmtMoney(remaining);
+    document.getElementById("editRemaining").innerText =
+        fmtMoney(Math.max(0, total - paid));
 
 }
 
 function editPaymentChanged(){
 
-    let type = document.querySelector(
-        "input[name='editPayment']:checked"
-    ).value;
+    const type = selectedPaymentType();
 
-    if(type==="partial"){
+    paidChosenNow = type === "paid";
 
+    if (type === "partial") {
         openPartialPopup();
-
+    } else {
+        previousPaymentType = type;
+        editCalculateRemaining();
     }
 
 }
@@ -1029,36 +1079,40 @@ function openPartialPopup(){
 
 function updatePartialRemaining(){
 
-    let total =
+    const total =
         Number(document.getElementById("partialTotal").innerText);
 
-    let paid =
-        Number(document.getElementById("partialPaidAmount").value)||0;
+    const input = document.getElementById("partialPaidAmount");
 
-    if(paid>total){
+    let paid = Number(input.value) || 0;
 
-        paid=total;
+    if (paid > total) input.value = paid = total;
 
-        document.getElementById("partialPaidAmount").value=total;
+    if (paid < 0) input.value = paid = 0;
 
-    }
-
-    document.getElementById("partialRemaining").innerText=
-        fmtMoney(total-paid);
+    document.getElementById("partialRemaining").innerText =
+        fmtMoney(total - paid);
 
 }
 function savePartialPayment(){
 
-    document.getElementById("editPaidAmount").value=
+    updatePartialRemaining();
+
+    document.getElementById("editPaidAmount").value =
         document.getElementById("partialPaidAmount").value;
+
+    previousPaymentType = "partial";
 
     editCalculateRemaining();
 
-    closePartialPopup();
+    document.getElementById("partialPaymentPopup").style.display="none";
 
 }
 function closePartialPopup(){
 
     document.getElementById("partialPaymentPopup").style.display="none";
 
-}
+    setPaymentType(previousPaymentType);
+    editCalculateRemaining();
+
+}

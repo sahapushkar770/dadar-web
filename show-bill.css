@@ -540,3 +540,14 @@ header h1{
 .restore-btn:hover{
     background:#0b7c6f;
 }
+
+/* ================= PRINT: only the open bill ================= */
+@media print{
+    body{ background:#fff; padding:0; }
+    body > *:not(#detailsPopup){ display:none !important; }
+    #detailsPopup{ position:static; background:none; display:block !important; }
+    #detailsPopup .popup-box{ width:100%; max-width:100%; animation:none; padding:0; }
+    #modalItemsList{ max-height:none; overflow:visible; }
+    .popup-buttons, .add-item-btn, .modal-qty-box button,
+    #detailsPopup input, #detailsPopup .payment-box label{ display:none !important; }
+}

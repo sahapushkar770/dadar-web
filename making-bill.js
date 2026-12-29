@@ -4,6 +4,12 @@
 
 let parties = JSON.parse(localStorage.getItem("parties")) || [];
 
+// Makes stored text safe to place inside innerHTML
+function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 // ===========================
 // PAGE LOAD
 // ===========================
@@ -56,19 +62,19 @@ function displayParties() {
 
 
             <div class="avatar">
-                ${firstLetter}
+                ${esc(firstLetter)}
             </div>
 
 
             <div class="party-info">
 
                 <h3>
-                    ${party.name}
+                    ${esc(party.name)}
                 </h3>
 
                 <span class="party-area">
                     <i class="fa-solid fa-location-dot"></i>
-                    ${party.area || "No Area"}
+                    ${esc(party.area || "No Area")}
                 </span>
 
             </div>
@@ -125,4 +131,4 @@ function selectParty(index) {
     // Open product billing page
     window.location.href = "bill-products.html";
 
-}
+}

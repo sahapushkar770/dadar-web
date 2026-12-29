@@ -30,6 +30,12 @@ function fmtMoney(n) {
     return roundMoney(n).toFixed(2);
 }
 
+// Makes stored text safe to place inside innerHTML
+function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 // ===========================
 // PAGE LOAD
 // ===========================
@@ -45,7 +51,7 @@ window.onload = function () {
         return;
     }
 
-    document.getElementById("partyName").innerHTML = selectedParty.name;
+    document.getElementById("partyName").textContent = selectedParty.name;
 
     document.getElementById("billId").innerHTML =
         "Bill ID : " + generateBillId();
@@ -122,7 +128,7 @@ function displayProducts() {
 
                     <div>
 
-                        <h3>${product.name}</h3>
+                        <h3>${esc(product.name)}</h3>
 
                         <p>₹${fmtMoney(product.price)}</p>
 
@@ -173,7 +179,7 @@ function displayProducts() {
 
                     <div>
 
-                        <h3>${product.name}</h3>
+                        <h3>${esc(product.name)}</h3>
 
                         <p>₹${fmtMoney(product.price)}</p>
 
@@ -189,7 +195,7 @@ function displayProducts() {
 
                 <div class="flavour-row">
 
-                    <span>${flavour}</span>
+                    <span>${esc(flavour)}</span>
 
                     <div class="qty-box">
 
@@ -450,7 +456,7 @@ function saveBill() {
         paymentStatusLabel = "Paid";
     }
     else if (paymentType === "partial") {
-        paid = roundMoney(Number(document.getElementById("paidAmount").value) || 0);
+        paid = Math.max(0, roundMoney(document.getElementById("paidAmount").value));
 
         if (paid > grandTotal) {
             paid = grandTotal;
@@ -459,7 +465,7 @@ function saveBill() {
         remaining = roundMoney(grandTotal - paid);
 
         // If the partial amount happens to cover the full total, treat it as Paid
-        paymentStatusLabel = remaining === 0 ? "Paid" : "Partial";
+        paymentStatusLabel = remaining === 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid";
     }
 
     const currentBill = {
@@ -495,58 +501,6 @@ function saveBill() {
     window.location.href = "show-bill.html";
 }
 
-function confirmSaveBill() {
-
-    let bills = JSON.parse(localStorage.getItem("bills")) || [];
-    let counter = Number(localStorage.getItem("billCounter")) || 1;
-
-    // Current Bill ID
-    let activeBillId = generateBillId();
-
-    // Payment Details
-    let payment = {
-        status: paymentStatus,
-        paidAmount: paidAmount,
-        remainingAmount: remainingAmount
-    };
-
-    // Bill Object
-    let currentInvoice = {
-
-        billId: activeBillId,
-
-        date: new Date().toLocaleDateString("en-IN"),
-
-        party: selectedParty,
-
-        items: billItems,
-
-        totalItems: totalItems,
-
-        grandTotal: grandTotal,
-
-        payment: payment
-
-    };
-
-    // Save Bill
-    bills.push(currentInvoice);
-
-    localStorage.setItem("bills", JSON.stringify(bills));
-
-    // Increase Bill Counter
-    localStorage.setItem("billCounter", counter + 1);
-
-    // Close Payment Popup
-    closePaymentPopup();
-
-    alert("Invoice Record Saved Successfully!");
-
-    window.location.href = "show-bill.html";
-
-}
-
-
 // ===========================
 // CLEAR BILL
 // ===========================
@@ -567,6 +521,13 @@ function clearBill() {
 // PRINT BILL
 // ===========================
 
+window.addEventListener("beforeprint", () => {
+    const empty = el => [...el.querySelectorAll("[id^='qty-']")]
+        .every(q => Number(q.textContent) === 0);
+    document.querySelectorAll(".product-card, .flavour-row").forEach(el =>
+        el.classList.toggle("no-print", empty(el)));
+});
+
 function printBill() {
 
     window.print();
@@ -579,12 +540,6 @@ function printBill() {
 
 remainingAmount = 0;
 document.getElementById("remainingAmount").innerText = fmtMoney(0);
-
-function closePaymentPopup(){
-
-    document.getElementById("paymentPopup").style.display = "none";
-
-}
 
 function paymentTypeChanged() {
 
@@ -610,7 +565,7 @@ function paymentTypeChanged() {
 
         paidBox.style.display = "block";
 
-        paidAmount = Number(document.getElementById("paidAmount").value) || 0;
+        paidAmount = Math.max(0, Number(document.getElementById("paidAmount").value) || 0);
 
         remainingAmount = roundMoney(grandTotal - paidAmount);
 
@@ -652,6 +607,11 @@ function calculateRemaining() {
 
     }
 
+    if (paidAmount < 0) {
+        paidAmount = 0;
+        document.getElementById("paidAmount").value = 0;
+    }
+
     remainingAmount = roundMoney(grandTotal - paidAmount);
 
     if (remainingAmount < 0)
@@ -660,4 +620,4 @@ function calculateRemaining() {
     document.getElementById("remainingAmount").innerText =
         fmtMoney(remainingAmount);
 
-}
+}

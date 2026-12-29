@@ -20,10 +20,7 @@ logoutBtn.addEventListener("click", async () => {
 
         await signOut(auth);
 
-        ["parties","areas","products","bills","deletedBills","billCounter","selectedParty","saha_uid"]
-            .forEach(k => localStorage.removeItem(k));
-
-        window.location.href = "login.html";
+        window.location.href = "../login.html";
 
     } catch (error) {
 

@@ -32,6 +32,12 @@ function closeAreaPopup(){
 
 }
 
+// Makes stored text safe to place inside innerHTML
+function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 // Load parties when page opens
 window.onload = function () {
     displayParties();
@@ -57,18 +63,18 @@ function displayParties() {
         <div class="party-card"
      onclick="openPartyDetails(${index})">
             <div class="avatar">
-                ${firstLetter}
+                ${esc(firstLetter)}
             </div>
 
             <div class="party-info">
 
-                <h3>${party.name}</h3>
+                <h3>${esc(party.name)}</h3>
 
-                <p>${party.phone}</p>
+                <p>${esc(party.phone)}</p>
 
                 <span class="party-area">
                    <i class="fa-solid fa-location-dot"></i>
-                   ${party.area || "No Area"}
+                   ${esc(party.area || "No Area")}
                 </span>
 
             </div>
@@ -179,6 +185,8 @@ function saveParty(){
 
     }
 
+    if(!validParty(name, phone, -1)) return;
+
      parties.push({
 
             name: name,
@@ -193,6 +201,43 @@ function saveParty(){
     displayParties();
 
     closeAddPopup();
+
+}
+
+function validParty(name, phone, ownIndex, oldPhone){
+
+    // An unchanged old number is accepted so other fields can still be edited
+    if(phone !== oldPhone && !/^[0-9]{10}$/.test(phone)){
+        alert("Enter a 10-digit phone number.");
+        return false;
+    }
+
+    if(parties.some((p, i) => i !== ownIndex && p.name === name && p.phone === phone)){
+        alert("A party with this name and phone already exists.");
+        return false;
+    }
+
+    return true;
+
+}
+
+// Bills are matched on name + phone, so carry a change over to them
+function moveBillsToParty(old, name, phone){
+
+    const move = bill => {
+        if(bill?.party?.name === old.name && bill.party.phone === old.phone){
+            bill.party.name = name;
+            bill.party.phone = phone;
+        }
+    };
+
+    const bills = JSON.parse(localStorage.getItem("bills")) || [];
+    bills.forEach(move);
+    localStorage.setItem("bills", JSON.stringify(bills));
+
+    const trash = JSON.parse(localStorage.getItem("deletedBills")) || [];
+    trash.forEach(entry => move(entry.bill));
+    localStorage.setItem("deletedBills", JSON.stringify(trash));
 
 }
 
@@ -235,6 +280,12 @@ function updateParty(){
         return;
 
     }
+
+    const old = { ...parties[selectedIndex] };
+
+    if(!validParty(name, phone, selectedIndex, old.phone)) return;
+
+    moveBillsToParty(old, name, phone);
 
     parties[selectedIndex].name = name;
 
@@ -316,7 +367,7 @@ function searchParty(){
 // CLOSE POPUPS
 // ===========================
 
-window.onclick=function(e){
+window.addEventListener("click", function(e){
 
     if(e.target.id=="addPopup")
         closeAddPopup();
@@ -327,7 +378,7 @@ window.onclick=function(e){
     if(e.target.id=="deletePopup")
         closeDeletePopup();
 
-}
+});
 function openPartyDetails(index){
 
     console.log("Selected Party:", parties[index]);
@@ -349,7 +400,7 @@ function toggleHeaderMenu(){
 
 }
 
-window.onclick = function(e){
+window.addEventListener("click", function(e){
 
     if(!e.target.closest(".header-menu")){
 
@@ -359,7 +410,7 @@ window.onclick = function(e){
 
     }
 
-}
+});
 
 function saveArea(){
 
@@ -380,6 +431,8 @@ function saveArea(){
         areas.push(area);
 
     }else{
+
+        replaceArea(areas[editingAreaIndex], area);
 
         areas[editingAreaIndex] = area;
 
@@ -407,7 +460,7 @@ function loadAreas(){
 
         <div class="area-item">
 
-            <span>${area}</span>
+            <span>${esc(area)}</span>
 
             <div>
 
@@ -434,6 +487,16 @@ function loadAreas(){
     loadAreaDropdowns();
 }
 
+function replaceArea(oldArea, newArea){
+
+    parties.forEach(p => { if(p.area === oldArea) p.area = newArea; });
+
+    localStorage.setItem("parties", JSON.stringify(parties));
+
+    displayParties();
+
+}
+
 function editArea(index){
 
     document.getElementById("areaName").value = areas[index];
@@ -446,7 +509,16 @@ function deleteArea(index){
 
     
 
+        replaceArea(areas[index], "");
+
         areas.splice(index,1);
+
+        if(index === editingAreaIndex){
+            editingAreaIndex = -1;
+            document.getElementById("areaName").value = "";
+        }else if(index < editingAreaIndex){
+            editingAreaIndex--;
+        }
 
         localStorage.setItem("areas",JSON.stringify(areas));
 
@@ -470,8 +542,8 @@ function loadAreaDropdowns(){
 
     areas.forEach(area => {
 
-        addSelect.innerHTML += `<option value="${area}">${area}</option>`;
-        editSelect.innerHTML += `<option value="${area}">${area}</option>`;
+        addSelect.innerHTML += `<option value="${esc(area)}">${esc(area)}</option>`;
+        editSelect.innerHTML += `<option value="${esc(area)}">${esc(area)}</option>`;
 
     });
 

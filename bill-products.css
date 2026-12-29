@@ -442,3 +442,14 @@ header{
     
 }
 
+/* ================= PRINT ================= */
+@media print{
+    body{ background:#fff; padding:0; }
+    header{ background:none; box-shadow:none; }
+    header, header *{ color:#000 !important; }
+    .back-btn, .search-box, .button-group, .qty-box button,
+    .payment-options, #paidAmountBox, .no-print{ display:none !important; }
+    .payment-box{ background:none; border:none; padding:0; }
+    .bill-summary{ position:static; box-shadow:none; }
+    .product-card{ box-shadow:none; break-inside:avoid; }
+}

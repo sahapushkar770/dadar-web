@@ -21,6 +21,12 @@ function fmtMoney(n) {
 
 
 
+// Makes stored text safe to place inside innerHTML
+function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 // ===========================
 // LOAD PAGE
 // ===========================
@@ -99,7 +105,7 @@ function displayProducts(){
 
 
             <h3>
-                ${product.name}
+                ${esc(product.name)}
             </h3>
 
 
@@ -292,7 +298,7 @@ function displayAddFlavours(){
 
         <div class="flavour-item">
 
-            ${flavour}
+            ${esc(flavour)}
 
             <button onclick="removeAddFlavour(${index})">
                 ❌
@@ -352,6 +358,14 @@ function saveProduct(){
 
     }
 
+    if(!(Number(price) >= 0)){
+
+        alert("Price cannot be negative.");
+
+        return;
+
+    }
+
     products.push({
 
         name: name,
@@ -388,7 +402,7 @@ function openDetails(index){
 
 
     document.getElementById("detailsName")
-    .innerHTML=product.name;
+    .textContent=product.name;
 
 
 
@@ -412,7 +426,7 @@ function openDetails(index){
 
         box.innerHTML += `
 
-        <p>• ${flavour}</p>
+        <p>• ${esc(flavour)}</p>
 
         `;
 
@@ -565,7 +579,7 @@ function displayEditFlavours(){
 
         <div class="flavour-item">
 
-        ${flavour}
+        ${esc(flavour)}
 
 
         <button onclick="removeEditFlavour(${index})">
@@ -619,6 +633,14 @@ function updateProduct(){
     if(price === ""){
 
         alert("Please enter the product price.");
+
+        return;
+
+    }
+
+    if(!(Number(price) >= 0)){
+
+        alert("Price cannot be negative.");
 
         return;
 
@@ -772,4 +794,4 @@ window.onclick=function(e){
 
 
 
-}
+}
